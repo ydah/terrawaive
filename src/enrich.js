@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const childProcess = require("node:child_process");
 const path = require("node:path");
 const { parseYaml } = require("./config");
 const { matchesAny } = require("./discover");
@@ -69,6 +70,54 @@ const ticketFromReason = (reason, patterns) => {
   return generic ? generic[0] : "";
 };
 
+const sanitizeOwner = (value) => {
+  return String(value || "")
+    .trim()
+    .toLowerCase()
+    .replace(/@.*/u, "")
+    .replace(/[^a-z0-9_-]+/gu, "-")
+    .replace(/^-|-$/gu, "");
+};
+
+const parseBlamePorcelain = (output) => {
+  const author = output.match(/^author (.+)$/mu)?.[1] || "";
+  const email = output.match(/^author-mail <(.+)>$/mu)?.[1] || "";
+  return { author, email };
+};
+
+const mappedBlameOwner = (identity, gitBlameConfig) => {
+  const authorMap = gitBlameConfig.author_map || gitBlameConfig.authorMap || {};
+  return authorMap[identity.email] || authorMap[identity.author] || "";
+};
+
+const ownerFromGitBlame = (repoRoot, record, gitBlameConfig = {}) => {
+  if (!gitBlameConfig.enabled) return "";
+  try {
+    const output = childProcess.execFileSync("git", [
+      "-C",
+      repoRoot,
+      "blame",
+      "-L",
+      `${record.startLine},${record.startLine}`,
+      "--porcelain",
+      "--",
+      record.filePath
+    ], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      maxBuffer: 1024 * 1024
+    });
+    const identity = parseBlamePorcelain(output);
+    const mapped = mappedBlameOwner(identity, gitBlameConfig);
+    if (mapped) return mapped;
+    if (gitBlameConfig.redact_personal_info !== false) return "";
+    const owner = sanitizeOwner(identity.email || identity.author);
+    return owner ? `user-${owner}` : "";
+  } catch {
+    return "";
+  }
+};
+
 const enrichRecords = (records, repoRoot, config) => {
   const ruleMetadata = loadRuleMetadata(repoRoot, config);
   const codeowners = readCodeowners(repoRoot, config.ownership?.codeowners_file);
@@ -80,6 +129,7 @@ const enrichRecords = (records, repoRoot, config) => {
       record.owner ||
       ownerFromRules(record.filePath, config.ownership?.rules) ||
       ownerFromCodeowners(record.filePath, codeowners) ||
+      ownerFromGitBlame(repoRoot, record, config.ownership?.git_blame) ||
       config.ownership?.default_owner ||
       "";
     const ticket = record.ticket || ticketFromReason(record.reason, ticketPatterns) || "";
@@ -102,5 +152,7 @@ module.exports = {
   enrichRecords,
   loadRuleMetadata,
   normalizeSeverity,
+  ownerFromGitBlame,
+  parseBlamePorcelain,
   ticketFromReason
 };

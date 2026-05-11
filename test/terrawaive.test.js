@@ -7,6 +7,7 @@ const path = require("node:path");
 const test = require("node:test");
 const { parseYaml } = require("../src/config");
 const { compareExceptions, compareViolations } = require("../src/diff");
+const { enrichRecords } = require("../src/enrich");
 const { writeReports } = require("../src/report");
 const { scanRepository } = require("../src/scan");
 const { createRequestHandler, renderDashboard } = require("../src/server");
@@ -161,6 +162,87 @@ reason: "legacy migration"
   assert.equal(report.summary.exceptions_total, 2);
   assert.ok(report.exceptions.every((record) => record.source === "config_file"));
   assert.ok(report.exceptions.every((record) => record.scope === "global"));
+});
+
+test("enrichRecords can map git blame authors without storing personal email", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "terrawaive-blame-"));
+  write(root, "main.tf", "#checkov:skip=CKV_AWS_18:legacy\nresource \"aws_s3_bucket\" \"x\" {}\n");
+  childProcess.execFileSync("git", ["init"], { cwd: root, stdio: "ignore" });
+  childProcess.execFileSync("git", ["add", "main.tf"], { cwd: root, stdio: "ignore" });
+  childProcess.execFileSync("git", [
+    "-c",
+    "user.name=Alice Example",
+    "-c",
+    "user.email=alice@example.com",
+    "commit",
+    "-m",
+    "fixture"
+  ], { cwd: root, stdio: "ignore" });
+
+  const [record] = enrichRecords([
+    {
+      id: "one",
+      scanner: "checkov",
+      ruleId: "CKV_AWS_18",
+      severity: "unknown",
+      filePath: "main.tf",
+      startLine: 1,
+      metadata: {}
+    }
+  ], root, {
+    ownership: {
+      git_blame: {
+        enabled: true,
+        redact_personal_info: true,
+        author_map: {
+          "alice@example.com": "team-platform"
+        }
+      }
+    },
+    policy: {}
+  });
+
+  assert.equal(record.owner, "team-platform");
+  assert.doesNotMatch(JSON.stringify(record), /alice@example.com/u);
+});
+
+test("enrichRecords does not store unmapped git blame personal data by default", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "terrawaive-blame-redact-"));
+  write(root, "main.tf", "#checkov:skip=CKV_AWS_18:legacy\nresource \"aws_s3_bucket\" \"x\" {}\n");
+  childProcess.execFileSync("git", ["init"], { cwd: root, stdio: "ignore" });
+  childProcess.execFileSync("git", ["add", "main.tf"], { cwd: root, stdio: "ignore" });
+  childProcess.execFileSync("git", [
+    "-c",
+    "user.name=Alice Example",
+    "-c",
+    "user.email=alice@example.com",
+    "commit",
+    "-m",
+    "fixture"
+  ], { cwd: root, stdio: "ignore" });
+
+  const [record] = enrichRecords([
+    {
+      id: "one",
+      scanner: "checkov",
+      ruleId: "CKV_AWS_18",
+      severity: "unknown",
+      filePath: "main.tf",
+      startLine: 1,
+      metadata: {}
+    }
+  ], root, {
+    ownership: {
+      git_blame: {
+        enabled: true,
+        redact_personal_info: true
+      }
+    },
+    policy: {}
+  });
+
+  assert.equal(record.owner, undefined);
+  assert.doesNotMatch(JSON.stringify(record), /alice|example.com/u);
 });
 
 test("CLI emits JSON and returns blocking exit code", () => {

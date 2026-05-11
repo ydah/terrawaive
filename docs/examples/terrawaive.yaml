@@ -21,6 +21,11 @@ metadata:
 ownership:
   default_owner: team-platform
   codeowners_file: .github/CODEOWNERS
+  git_blame:
+    enabled: false
+    redact_personal_info: true
+    author_map:
+      alice@example.com: team-platform
   allowed_owners:
     - team-platform
     - team-security

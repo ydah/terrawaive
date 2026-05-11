@@ -18,7 +18,12 @@ const DEFAULT_CONFIG = {
     default_owner: "",
     rules: [],
     codeowners_file: ".github/CODEOWNERS",
-    allowed_owners: []
+    allowed_owners: [],
+    git_blame: {
+      enabled: false,
+      redact_personal_info: true,
+      author_map: {}
+    }
   },
   policy: {
     required_fields: {
