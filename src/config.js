@@ -42,7 +42,13 @@ const DEFAULT_CONFIG = {
     scope_rules: {
       disallow_global: true,
       disallow_file_scope_for: ["critical", "high"],
-      disallow_module_scope_for: ["critical"]
+      disallow_module_scope_for: ["critical"],
+      max_tflint_file_ignore_rules: 3
+    },
+    stale_detection: {
+      enabled: true,
+      require_scanner_results_for_high_confidence: true,
+      strict: false
     },
     owners: {
       allowed: [],
@@ -58,7 +64,8 @@ const DEFAULT_CONFIG = {
       "missing_owner",
       "missing_ticket",
       "missing_expiration",
-      "scope_too_broad"
+      "scope_too_broad",
+      "stale"
     ]
   },
   rule_metadata_files: [],

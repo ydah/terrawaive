@@ -41,6 +41,16 @@ const violationText = {
     message: "Duplicate exception detected for the same rule and scope.",
     remediation: "Keep one exception and remove the duplicate."
   },
+  stale: {
+    severity: "medium",
+    message: "Exception did not match any current scanner finding.",
+    remediation: "Remove the exception if the finding no longer exists, or verify scanner output coverage."
+  },
+  disallowed_scanner: {
+    severity: "medium",
+    message: "Exception uses a scanner that is disabled or disallowed by policy.",
+    remediation: "Remove the stale scanner waiver or enable the scanner in policy."
+  },
   invalid_owner: {
     severity: "medium",
     message: "Exception owner is not allowed by policy.",
@@ -100,7 +110,22 @@ const scopeTooBroad = (record, config) => {
   if (record.scope === "global" && scopeRules.disallow_global) return true;
   if (record.scope === "file" && (scopeRules.disallow_file_scope_for || []).includes(record.severity)) return true;
   if (record.scope === "module" && (scopeRules.disallow_module_scope_for || []).includes(record.severity)) return true;
+  if (
+    record.scanner === "tflint" &&
+    record.scope === "file" &&
+    Number(record.metadata?.ruleCount || 1) > (scopeRules.max_tflint_file_ignore_rules ?? 3)
+  ) {
+    return true;
+  }
   return false;
+};
+
+const scannerAllowed = (record, config) => {
+  const scanners = config.policy?.scanners || config.scanners || {};
+  const enabled = scanners.enabled || scanners.allowed || [];
+  const disabled = scanners.disabled || scanners.deprecated || [];
+  if (enabled.length > 0 && !enabled.includes(record.scanner)) return false;
+  return !disabled.includes(record.scanner);
 };
 
 const makeViolation = (record, type) => {
@@ -120,6 +145,9 @@ const makeViolation = (record, type) => {
 const evaluateRecord = (record, today, config) => {
   const violations = [];
   if (!record.ruleId) violations.push(makeViolation(record, "invalid_rule_id"));
+  if (!scannerAllowed(record, config)) {
+    violations.push(makeViolation(record, "disallowed_scanner"));
+  }
   if (required(config, "reason") && !hasUsefulReason(record.reason, config.policy?.forbidden_reasons)) {
     violations.push(makeViolation(record, "missing_reason"));
   }
@@ -147,6 +175,9 @@ const evaluateRecord = (record, today, config) => {
   if (scopeTooBroad(record, config)) {
     violations.push(makeViolation(record, "scope_too_broad"));
   }
+  if (record.stale && config.policy?.stale_detection?.enabled !== false) {
+    violations.push(makeViolation(record, "stale"));
+  }
   return violations;
 };
 
@@ -169,6 +200,7 @@ const duplicateViolations = (records) => {
 
 const statusForRecord = (record, violations, today) => {
   if (record.expiresAt && isValidDate(record.expiresAt) && compareDate(record.expiresAt, today) < 0) return "expired";
+  if (violations.some((violation) => violation.exceptionId === record.id && violation.type === "stale")) return "stale";
   if (violations.some((violation) => violation.exceptionId === record.id && violation.type !== "duplicate")) return "invalid";
   return "active";
 };

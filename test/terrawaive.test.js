@@ -93,6 +93,58 @@ test("scanRepository extracts scanner waivers and evaluates policy", () => {
   assert.ok(report.violations.some((violation) => violation.type === "scope_too_broad"));
 });
 
+test("scanRepository matches scanner SARIF results and flags strict stale exceptions", () => {
+  const root = fixtureRepo();
+  write(root, "extra.tf", `
+# waiver:scanner=checkov rule=CKV_AWS_20 owner=team-platform ticket=SEC-456 expires=2026-06-10 reason="legacy bucket"
+#checkov:skip=CKV_AWS_20:legacy bucket
+resource "aws_s3_bucket" "legacy" {
+  bucket = "legacy"
+}
+`);
+  const sarifPath = path.join(root, "scanner.sarif");
+  write(root, "scanner.sarif", JSON.stringify({
+    version: "2.1.0",
+    runs: [
+      {
+        tool: {
+          driver: {
+            name: "Checkov",
+            rules: [{ id: "CKV_AWS_18", defaultConfiguration: { level: "warning" } }]
+          }
+        },
+        results: [
+          {
+            ruleId: "CKV_AWS_18",
+            message: { text: "S3 access logging" },
+            locations: [
+              {
+                physicalLocation: {
+                  artifactLocation: { uri: "main.tf" },
+                  region: { startLine: 3 }
+                }
+              }
+            ],
+            properties: { resource: "aws_s3_bucket.logs" }
+          }
+        ]
+      }
+    ]
+  }));
+
+  const { report } = scanRepository({
+    repo: root,
+    today: "2026-05-11",
+    scannerResult: sarifPath,
+    strictStale: true
+  });
+
+  assert.equal(report.scanner_results.findings_total, 1);
+  assert.equal(report.finding_matches.length, 1);
+  assert.ok(report.finding_matches.some((match) => match.confidence === "high"));
+  assert.ok(report.violations.some((violation) => violation.type === "stale"));
+});
+
 test("CLI emits JSON and returns blocking exit code", () => {
   const root = fixtureRepo();
   const result = childProcess.spawnSync(process.execPath, [

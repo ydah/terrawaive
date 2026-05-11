@@ -2,6 +2,7 @@ const path = require("node:path");
 const { loadConfig } = require("./config");
 const { discoverFiles } = require("./discover");
 const { enrichRecords } = require("./enrich");
+const { applyFindingMatches, parseScannerResults } = require("./findings");
 const { parseFile } = require("./parsers");
 const { evaluatePolicy } = require("./policy");
 const { buildReport } = require("./report");
@@ -35,7 +36,12 @@ const scanRepository = (options = {}) => {
   }
 
   const enriched = enrichRecords(parsed, repoRoot, config);
-  const { exceptions, violations } = evaluatePolicy(enriched, config, { today: options.today });
+  const scannerResultPaths = options.scannerResult || options.scannerResults || [];
+  const scannerResults = parseScannerResults(scannerResultPaths);
+  diagnostics.push(...scannerResults.diagnostics);
+  const strictStale = Boolean(options.strictStale) || Boolean(config.policy?.stale_detection?.strict);
+  const matched = applyFindingMatches(enriched, scannerResults.findings, { strictStale });
+  const { exceptions, violations } = evaluatePolicy(matched.records, config, { today: options.today });
   const report = buildReport({
     repository: config.repository || path.basename(repoRoot),
     exceptions,
@@ -44,6 +50,11 @@ const scanRepository = (options = {}) => {
     failOnOverride: parseFailOn(options.failOn)
   });
   report.diagnostics = diagnostics;
+  report.finding_matches = matched.findingMatches;
+  report.scanner_results = {
+    findings_total: scannerResults.findings.length,
+    matched_exceptions: matched.findingMatches.length
+  };
   report.config_path = configPath || undefined;
   return { report, config };
 };
