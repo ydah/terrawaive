@@ -55,7 +55,7 @@ const computeHeredocLines = (lines) => {
       marker = match[1];
     }
   }
-  return heredocLines;
+  return { heredocLines, unterminatedMarker: marker };
 };
 
 const blockAddress = (type, first, second) => {
@@ -69,9 +69,12 @@ const blockAddress = (type, first, second) => {
 
 const parseHclBlocks = (source) => {
   const lines = source.replace(/\r\n/g, "\n").split("\n");
-  const heredocLines = computeHeredocLines(lines);
+  const heredoc = computeHeredocLines(lines);
+  const heredocLines = heredoc.heredocLines;
   const blocks = [];
   const stack = [];
+  const diagnostics = [];
+  let totalDepth = 0;
 
   for (let index = 0; index < lines.length; index += 1) {
     const lineNumber = index + 1;
@@ -98,6 +101,15 @@ const parseHclBlocks = (source) => {
     }
 
     const delta = heredocLines.has(lineNumber) ? 0 : braceDelta(line);
+    totalDepth += delta;
+    if (totalDepth < 0) {
+      diagnostics.push({
+        type: "parse_failed",
+        line: lineNumber,
+        message: "unexpected closing brace"
+      });
+      totalDepth = 0;
+    }
     for (const frame of stack) {
       frame.depth += delta;
       frame.block.endLine = lineNumber;
@@ -107,7 +119,22 @@ const parseHclBlocks = (source) => {
     }
   }
 
-  return { blocks, heredocLines };
+  if (stack.length > 0 || totalDepth > 0) {
+    diagnostics.push({
+      type: "parse_failed",
+      line: lines.length,
+      message: "unclosed Terraform block or brace"
+    });
+  }
+  if (heredoc.unterminatedMarker) {
+    diagnostics.push({
+      type: "parse_failed",
+      line: lines.length,
+      message: `unterminated heredoc ${heredoc.unterminatedMarker}`
+    });
+  }
+
+  return { blocks, heredocLines, diagnostics };
 };
 
 const findBlockForLine = (blocks, lineNumber) => {

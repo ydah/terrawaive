@@ -294,6 +294,20 @@ test("parse errors can map to exit code 3 when policy blocks them", () => {
   assert.equal(exitCodeFor(report, { policy: { fail_on: [] } }, "parse_failed"), 3);
 });
 
+test("HCL parse diagnostics do not stop comment extraction", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "terrawaive-broken-hcl-"));
+  write(root, "broken.tf", `
+#checkov:skip=CKV_AWS_18:legacy
+resource "aws_s3_bucket" "broken" {
+  bucket = "broken"
+`);
+
+  const { report } = scanRepository({ repo: root, today: "2026-05-11" });
+
+  assert.equal(report.summary.exceptions_total, 1);
+  assert.ok(report.diagnostics.some((diagnostic) => diagnostic.type === "parse_failed"));
+});
+
 test("enrichRecords can map git blame authors without storing personal email", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "terrawaive-blame-"));
   write(root, "main.tf", "#checkov:skip=CKV_AWS_18:legacy\nresource \"aws_s3_bucket\" \"x\" {}\n");

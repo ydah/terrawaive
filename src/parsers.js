@@ -264,6 +264,18 @@ const parseInlineFile = (file, source, config) => {
   return enriched;
 };
 
+const parseInlineFileDetailed = (file, source, config) => {
+  const records = parseInlineFile(file, source, config);
+  const hcl = parseHclBlocks(source);
+  return {
+    records,
+    diagnostics: hcl.diagnostics.map((diagnostic) => ({
+      ...diagnostic,
+      filePath: file.relativePath
+    }))
+  };
+};
+
 const parseTrivyIgnore = (file, source) => {
   const lines = source.replace(/\r\n/g, "\n").split("\n");
   const records = [];
@@ -369,17 +381,22 @@ const parseCheckovConfig = (file, source) => {
 };
 
 const parseFile = (file, config) => {
+  return parseFileDetailed(file, config).records;
+};
+
+const parseFileDetailed = (file, config) => {
   const source = fs.readFileSync(file.absolutePath, "utf8");
   const base = path.basename(file.relativePath);
-  if (base === ".trivyignore") return parseTrivyIgnore(file, source);
-  if (base === ".trivyignore.yaml" || base === ".trivyignore.yml") return parseTrivyYaml(file, source);
-  if (base === ".checkov.yaml" || base === "checkov.yaml") return parseCheckovConfig(file, source);
-  return parseInlineFile(file, source, config);
+  if (base === ".trivyignore") return { records: parseTrivyIgnore(file, source), diagnostics: [] };
+  if (base === ".trivyignore.yaml" || base === ".trivyignore.yml") return { records: parseTrivyYaml(file, source), diagnostics: [] };
+  if (base === ".checkov.yaml" || base === "checkov.yaml") return { records: parseCheckovConfig(file, source), diagnostics: [] };
+  return parseInlineFileDetailed(file, source, config);
 };
 
 module.exports = {
   parseDateHeuristic,
   parseFile,
+  parseFileDetailed,
   parseInlineFile,
   parseMetadata,
   parseTrivyIgnore,

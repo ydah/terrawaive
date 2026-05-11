@@ -3,7 +3,7 @@ const { loadConfig } = require("./config");
 const { discoverRepository } = require("./discover");
 const { enrichRecords } = require("./enrich");
 const { applyFindingMatches, parseScannerResults } = require("./findings");
-const { parseFile } = require("./parsers");
+const { parseFileDetailed } = require("./parsers");
 const { evaluatePolicy } = require("./policy");
 const { buildReport } = require("./report");
 
@@ -26,7 +26,9 @@ const scanRepository = (options = {}) => {
 
   for (const file of files) {
     try {
-      parsed.push(...parseFile(file, config));
+      const result = parseFileDetailed(file, config);
+      parsed.push(...result.records);
+      diagnostics.push(...result.diagnostics);
     } catch (error) {
       diagnostics.push({
         type: "parse_failed",
