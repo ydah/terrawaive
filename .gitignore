@@ -5,6 +5,7 @@ node_modules/
 coverage/
 dist/
 build/
+bin/terrawaive
 
 # TerraWaive reports
 out/
