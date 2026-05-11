@@ -206,6 +206,7 @@ const applyFindingMatches = (records, findings, options = {}) => {
   if (!findings.length) return { records, findingMatches: [] };
   const providedScanners = new Set(findings.map((finding) => finding.scanner));
   const findingMatches = [];
+  const matchedFindingIds = new Set();
 
   const matchedRecords = records.map((record) => {
     const candidates = findings
@@ -242,15 +243,22 @@ const applyFindingMatches = (records, findings, options = {}) => {
       confidence: best.confidence
     };
     findingMatches.push(match);
+    matchedFindingIds.add(`${best.finding.scanner}\n${best.finding.findingId}\n${best.finding.filePath}\n${best.finding.line}`);
     return {
       ...record,
+      severity: record.severity === "unknown" && best.finding.severity !== "unknown" ? best.finding.severity : record.severity,
       findingMatch: match,
       staleCandidate: false,
       stale: false
     };
   });
 
-  return { records: matchedRecords, findingMatches };
+  const unmatchedFindings = findings.filter((finding) => {
+    const key = `${finding.scanner}\n${finding.findingId}\n${finding.filePath}\n${finding.line}`;
+    return !matchedFindingIds.has(key);
+  });
+
+  return { records: matchedRecords, findingMatches, unmatchedFindings };
 };
 
 module.exports = {

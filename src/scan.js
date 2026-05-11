@@ -51,9 +51,11 @@ const scanRepository = (options = {}) => {
   });
   report.diagnostics = diagnostics;
   report.finding_matches = matched.findingMatches;
+  report.unmatched_findings = matched.unmatchedFindings || [];
   report.scanner_results = {
     findings_total: scannerResults.findings.length,
-    matched_exceptions: matched.findingMatches.length
+    matched_exceptions: matched.findingMatches.length,
+    unmatched_findings: matched.unmatchedFindings?.length || 0
   };
   report.config_path = configPath || undefined;
   return { report, config };

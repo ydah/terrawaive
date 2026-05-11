@@ -148,6 +148,72 @@ resource "aws_s3_bucket" "legacy" {
   assert.ok(report.violations.some((violation) => violation.type === "stale"));
 });
 
+test("scanRepository enriches severity from scanner results and reports unmatched findings", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "terrawaive-finding-enrich-"));
+  write(root, ".terrawaive.yaml", `
+policy:
+  required_fields:
+    reason: false
+    owner: false
+    ticket: false
+    expires_at: false
+`);
+  write(root, "main.tf", `
+#checkov:skip=CKV_AWS_20:accepted
+resource "aws_s3_bucket" "legacy" {
+  bucket = "legacy"
+}
+`);
+  const sarifPath = path.join(root, "scanner.sarif");
+  write(root, "scanner.sarif", JSON.stringify({
+    version: "2.1.0",
+    runs: [
+      {
+        tool: {
+          driver: {
+            name: "Checkov",
+            rules: [
+              { id: "CKV_AWS_20", defaultConfiguration: { level: "error" } },
+              { id: "CKV_AWS_21", defaultConfiguration: { level: "warning" } }
+            ]
+          }
+        },
+        results: [
+          {
+            ruleId: "CKV_AWS_20",
+            locations: [
+              {
+                physicalLocation: {
+                  artifactLocation: { uri: "main.tf" },
+                  region: { startLine: 2 }
+                }
+              }
+            ],
+            properties: { resource: "aws_s3_bucket.legacy" }
+          },
+          {
+            ruleId: "CKV_AWS_21",
+            locations: [
+              {
+                physicalLocation: {
+                  artifactLocation: { uri: "main.tf" },
+                  region: { startLine: 3 }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }));
+
+  const { report } = scanRepository({ repo: root, scannerResult: sarifPath, today: "2026-05-11" });
+
+  assert.equal(report.exceptions[0].severity, "high");
+  assert.equal(report.scanner_results.unmatched_findings, 1);
+  assert.equal(report.unmatched_findings[0].ruleId, "CKV_AWS_21");
+});
+
 test("scanRepository extracts Checkov config skip-check entries", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "terrawaive-checkov-"));
   write(root, ".checkov.yaml", `

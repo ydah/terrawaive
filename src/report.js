@@ -13,6 +13,7 @@ const buildSummary = (exceptions, violations, config, failOnOverride) => {
     active: exceptions.filter((record) => record.status === "active").length,
     expired: exceptions.filter((record) => record.status === "expired").length,
     invalid: exceptions.filter((record) => record.status === "invalid").length,
+    stale: exceptions.filter((record) => record.status === "stale").length,
     violations_blocking: blocking,
     violations_warning: violations.length - blocking
   };
@@ -54,6 +55,9 @@ const renderMarkdown = (report, config = {}, options = {}) => {
     if (report.diff.new_violations || report.diff.resolved_violations) {
       lines.push(`New violations: ${report.diff.new_violations?.length || 0} / Resolved violations: ${report.diff.resolved_violations?.length || 0}`, "");
     }
+  }
+  if (report.scanner_results?.findings_total) {
+    lines.push(`Scanner findings: ${report.scanner_results.findings_total} / Matched exceptions: ${report.scanner_results.matched_exceptions} / Unmatched findings: ${report.scanner_results.unmatched_findings}`, "");
   }
 
   if (report.violations.length === 0) {
