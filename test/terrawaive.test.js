@@ -10,7 +10,7 @@ const { parseYaml } = require("../src/config");
 const { compareExceptions, compareViolations } = require("../src/diff");
 const { enrichRecords } = require("../src/enrich");
 const { writeReports } = require("../src/report");
-const { scanRepository } = require("../src/scan");
+const { applyScanMetadata, scanRepository } = require("../src/scan");
 const { createRequestHandler, renderDashboard } = require("../src/server");
 
 const write = (root, relative, content) => {
@@ -306,6 +306,51 @@ resource "aws_s3_bucket" "broken" {
 
   assert.equal(report.summary.exceptions_total, 1);
   assert.ok(report.diagnostics.some((diagnostic) => diagnostic.type === "parse_failed"));
+});
+
+test("scanRepository attaches branch and commit metadata overrides", () => {
+  const root = fixtureRepo();
+  const { report } = scanRepository({
+    repo: root,
+    branch: "feature/waivers",
+    commitSha: "abc123",
+    today: "2026-05-11"
+  });
+
+  assert.ok(report.exceptions.every((record) => record.branch === "feature/waivers"));
+  assert.ok(report.exceptions.every((record) => record.commitSha === "abc123"));
+});
+
+test("applyScanMetadata preserves explicit record metadata", () => {
+  const [record] = applyScanMetadata([
+    { id: "one", branch: "record-branch", commitSha: "record-sha" }
+  ], { branch: "scan-branch", commitSha: "scan-sha" });
+
+  assert.equal(record.branch, "record-branch");
+  assert.equal(record.commitSha, "record-sha");
+});
+
+test("expiration TTL uses createdAt when present", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "terrawaive-created-at-"));
+  write(root, ".terrawaive.yaml", `
+policy:
+  required_fields:
+    reason: false
+    owner: false
+    ticket: false
+    expires_at: false
+  max_ttl_days:
+    unknown: 30
+`);
+  write(root, "main.tf", `
+# waiver:scanner=checkov rule=CKV_AWS_18 created_at=2026-01-01 expires=2026-03-01 reason="legacy"
+#checkov:skip=CKV_AWS_18:legacy
+resource "aws_s3_bucket" "legacy" {}
+`);
+
+  const { report } = scanRepository({ repo: root, today: "2026-02-15" });
+
+  assert.ok(report.violations.some((violation) => violation.type === "expiration_too_long"));
 });
 
 test("enrichRecords can map git blame authors without storing personal email", () => {

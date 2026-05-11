@@ -1,4 +1,5 @@
 const path = require("node:path");
+const childProcess = require("node:child_process");
 const { loadConfig } = require("./config");
 const { discoverRepository } = require("./discover");
 const { enrichRecords } = require("./enrich");
@@ -11,6 +12,32 @@ const parseFailOn = (value) => {
   if (!value) return undefined;
   if (Array.isArray(value)) return value.flatMap(parseFailOn).filter(Boolean);
   return String(value).split(",").map((item) => item.trim()).filter(Boolean);
+};
+
+const gitValue = (repoRoot, args) => {
+  try {
+    return childProcess.execFileSync("git", ["-C", repoRoot, ...args], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"]
+    }).trim();
+  } catch {
+    return "";
+  }
+};
+
+const scanGitMetadata = (repoRoot, options = {}) => {
+  return {
+    branch: options.branch || gitValue(repoRoot, ["rev-parse", "--abbrev-ref", "HEAD"]) || undefined,
+    commitSha: options.commitSha || options.commit || gitValue(repoRoot, ["rev-parse", "HEAD"]) || undefined
+  };
+};
+
+const applyScanMetadata = (records, metadata) => {
+  return records.map((record) => ({
+    ...record,
+    branch: record.branch || metadata.branch,
+    commitSha: record.commitSha || metadata.commitSha
+  }));
 };
 
 const scanRepository = (options = {}) => {
@@ -38,7 +65,8 @@ const scanRepository = (options = {}) => {
     }
   }
 
-  const enriched = enrichRecords(parsed, repoRoot, config);
+  const scanMetadata = scanGitMetadata(repoRoot, options);
+  const enriched = enrichRecords(applyScanMetadata(parsed, scanMetadata), repoRoot, config);
   const scannerResultPaths = options.scannerResult || options.scannerResults || [];
   const scannerResults = parseScannerResults(scannerResultPaths);
   diagnostics.push(...scannerResults.diagnostics);
@@ -65,6 +93,8 @@ const scanRepository = (options = {}) => {
 };
 
 module.exports = {
+  applyScanMetadata,
   parseFailOn,
+  scanGitMetadata,
   scanRepository
 };

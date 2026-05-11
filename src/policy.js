@@ -102,7 +102,8 @@ const ttlTooLong = (record, today, config) => {
   if (!record.expiresAt || !isValidDate(record.expiresAt)) return false;
   const severity = record.severity || "unknown";
   const ttl = config.policy?.max_ttl_days?.[severity] ?? config.policy?.max_ttl_days?.unknown ?? 90;
-  return compareDate(record.expiresAt, addDays(today, ttl)) > 0;
+  const startDate = record.createdAt && isValidDate(record.createdAt) ? record.createdAt : today;
+  return compareDate(record.expiresAt, addDays(startDate, ttl)) > 0;
 };
 
 const scopeTooBroad = (record, config) => {

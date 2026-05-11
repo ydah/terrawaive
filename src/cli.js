@@ -26,6 +26,8 @@ Options:
   --format <list>        json, markdown, sarif, csv
   --out <path>           Output file or directory
   --today <YYYY-MM-DD>   Fixed policy date for tests
+  --branch <name>        Override branch metadata
+  --commit-sha <sha>     Override commit metadata
   --fail-on <list>       Override blocking violation types
   --scanner-result <p>   Scanner JSON/SARIF result file (repeatable)
   --strict-stale         Treat unmatched exceptions as stale violations
