@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { csvEscape } = require("./util");
 const { isBlocking } = require("./policy");
+const { maskSecrets, redactReport } = require("./redaction");
 
 const formatFileLine = (item) => `${item.filePath}:${item.line || item.startLine || 1}`;
 
@@ -29,7 +30,7 @@ const buildReport = ({ repository, exceptions, violations, diff, config, failOnO
   };
 };
 
-const redact = (value, options) => {
+const redact = (value, config, options) => {
   if (!options?.redact) return value || "-";
   if (!value) return "-";
   return "[redacted]";
@@ -66,9 +67,9 @@ const renderMarkdown = (report, config = {}, options = {}) => {
       exception.scanner || "-",
       exception.ruleId || "-",
       formatFileLine(violation),
-      redact(exception.owner, options),
+      redact(exception.owner, config, options),
       exception.expiresAt || "-",
-      violation.remediation
+      maskSecrets(violation.remediation, config)
     ].map((value) => String(value).replace(/\|/gu, "\\|")).join(" | ").replace(/^/u, "| ").replace(/$/u, " |"));
   }
   if (report.violations.length > maxRows) {
@@ -77,7 +78,8 @@ const renderMarkdown = (report, config = {}, options = {}) => {
   return `${lines.join("\n")}\n`;
 };
 
-const renderCSV = (report) => {
+const renderCSV = (report, config = {}, options = {}) => {
+  const safeReport = redactReport(report, config, options);
   const columns = [
     "id",
     "scanner",
@@ -94,7 +96,7 @@ const renderCSV = (report) => {
     "reason",
     "fingerprint"
   ];
-  const rows = report.exceptions.map((record) => [
+  const rows = safeReport.exceptions.map((record) => [
     record.id,
     record.scanner,
     record.ruleId,
@@ -113,9 +115,10 @@ const renderCSV = (report) => {
   return `${[columns, ...rows].map((row) => row.map(csvEscape).join(",")).join("\n")}\n`;
 };
 
-const renderSARIF = (report) => {
+const renderSARIF = (report, config = {}, options = {}) => {
+  const safeReport = redactReport(report, config, options);
   const rules = new Map();
-  for (const violation of report.violations) {
+  for (const violation of safeReport.violations) {
     if (!rules.has(violation.type)) {
       rules.set(violation.type, {
         id: violation.type,
@@ -137,7 +140,7 @@ const renderSARIF = (report) => {
             rules: [...rules.values()]
           }
         },
-        results: report.violations.map((violation) => ({
+        results: safeReport.violations.map((violation) => ({
           ruleId: violation.type,
           level: violation.severity === "critical" || violation.severity === "high" ? "error" : "warning",
           message: { text: `${violation.message} ${violation.remediation}` },
@@ -156,10 +159,11 @@ const renderSARIF = (report) => {
 };
 
 const renderReport = (report, format, config, options = {}) => {
-  if (format === "json") return `${JSON.stringify(report, null, 2)}\n`;
+  const safeReport = redactReport(report, config, options);
+  if (format === "json") return `${JSON.stringify(safeReport, null, 2)}\n`;
   if (format === "markdown" || format === "md") return renderMarkdown(report, config, options);
-  if (format === "csv") return renderCSV(report);
-  if (format === "sarif") return renderSARIF(report);
+  if (format === "csv") return renderCSV(report, config, options);
+  if (format === "sarif") return renderSARIF(report, config, options);
   throw new Error(`unsupported format: ${format}`);
 };
 

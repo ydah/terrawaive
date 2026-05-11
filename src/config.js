@@ -76,7 +76,14 @@ const DEFAULT_CONFIG = {
     },
     sarif: {
       enabled: true
+    },
+    redaction: {
+      public_pr: false,
+      secret_patterns: []
     }
+  },
+  security: {
+    secret_patterns: []
   }
 };
 

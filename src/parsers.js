@@ -324,11 +324,44 @@ const parseTrivyYaml = (file, source) => {
   return records;
 };
 
+const skipChecksFromValue = (value) => {
+  if (Array.isArray(value)) {
+    return value.flatMap(skipChecksFromValue);
+  }
+  if (value && typeof value === "object") {
+    return skipChecksFromValue(value.id || value.check || value.rule || value.check_id);
+  }
+  return String(value || "")
+    .split(/[,\s]+/u)
+    .map((item) => item.trim())
+    .filter(Boolean);
+};
+
+const parseCheckovConfig = (file, source) => {
+  const parsed = parseYaml(source);
+  const skipCheck = parsed["skip-check"] || parsed.skip_check || parsed.skipCheck || [];
+  const checks = unique(skipChecksFromValue(skipCheck));
+  return checks.map((ruleId, index) => recordFromParts({
+    scanner: "checkov",
+    ruleId,
+    filePath: file.relativePath,
+    startLine: index + 1,
+    rawText: ruleId,
+    source: "config_file",
+    scope: "global",
+    reason: parsed.reason || parsed.statement,
+    metadata: {
+      configKey: "skip-check"
+    }
+  }));
+};
+
 const parseFile = (file, config) => {
   const source = fs.readFileSync(file.absolutePath, "utf8");
   const base = path.basename(file.relativePath);
   if (base === ".trivyignore") return parseTrivyIgnore(file, source);
   if (base === ".trivyignore.yaml" || base === ".trivyignore.yml") return parseTrivyYaml(file, source);
+  if (base === ".checkov.yaml" || base === "checkov.yaml") return parseCheckovConfig(file, source);
   return parseInlineFile(file, source, config);
 };
 

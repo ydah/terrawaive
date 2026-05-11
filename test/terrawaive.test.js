@@ -145,6 +145,22 @@ resource "aws_s3_bucket" "legacy" {
   assert.ok(report.violations.some((violation) => violation.type === "stale"));
 });
 
+test("scanRepository extracts Checkov config skip-check entries", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "terrawaive-checkov-"));
+  write(root, ".checkov.yaml", `
+skip-check:
+  - CKV_AWS_18
+  - id: CKV_AWS_20
+reason: "legacy migration"
+`);
+
+  const { report } = scanRepository({ repo: root, today: "2026-05-11" });
+
+  assert.equal(report.summary.exceptions_total, 2);
+  assert.ok(report.exceptions.every((record) => record.source === "config_file"));
+  assert.ok(report.exceptions.every((record) => record.scope === "global"));
+});
+
 test("CLI emits JSON and returns blocking exit code", () => {
   const root = fixtureRepo();
   const result = childProcess.spawnSync(process.execPath, [
@@ -184,4 +200,37 @@ test("writeReports expands multi-format file paths by extension", () => {
 
   assert.deepEqual(written.map((file) => path.basename(file)).sort(), ["waivers.csv", "waivers.json", "waivers.md"]);
   assert.ok(fs.existsSync(path.join(root, "waivers.md")));
+});
+
+test("writeReports redacts sensitive fields and secret-looking values", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "terrawaive-redact-"));
+  const report = {
+    summary: { violations_blocking: 0 },
+    exceptions: [
+      {
+        id: "x",
+        scanner: "checkov",
+        ruleId: "CKV_AWS_18",
+        severity: "medium",
+        status: "active",
+        scope: "line",
+        filePath: "main.tf",
+        startLine: 1,
+        owner: "team-platform",
+        ticket: "SEC-1",
+        reason: "token=plain-secret",
+        fingerprint: "fp"
+      }
+    ],
+    violations: [],
+    diff: { added: [], removed: [], modified: [] }
+  };
+
+  const written = writeReports(report, ["json", "csv"], path.join(root, "report.json"), {}, { redact: true });
+  const json = fs.readFileSync(written.find((file) => file.endsWith(".json")), "utf8");
+  const csv = fs.readFileSync(written.find((file) => file.endsWith(".csv")), "utf8");
+
+  assert.match(json, /\[redacted\]/u);
+  assert.doesNotMatch(json, /team-platform|plain-secret/u);
+  assert.doesNotMatch(csv, /SEC-1|plain-secret/u);
 });
