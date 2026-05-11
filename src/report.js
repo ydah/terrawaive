@@ -51,6 +51,9 @@ const renderMarkdown = (report, config = {}, options = {}) => {
   if (report.diff && (report.diff.added?.length || report.diff.removed?.length || report.diff.modified?.length)) {
     lines.push("### Diff", "");
     lines.push(`Added: ${report.diff.added.length} / Removed: ${report.diff.removed.length} / Modified: ${report.diff.modified.length}`, "");
+    if (report.diff.new_violations || report.diff.resolved_violations) {
+      lines.push(`New violations: ${report.diff.new_violations?.length || 0} / Resolved violations: ${report.diff.resolved_violations?.length || 0}`, "");
+    }
   }
 
   if (report.violations.length === 0) {

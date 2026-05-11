@@ -81,6 +81,57 @@ const compareExceptions = (baseExceptions, headExceptions) => {
   return { added, removed, modified };
 };
 
+const exceptionFingerprintById = (exceptions) => {
+  return new Map(exceptions.map((record) => [record.id, record.fingerprint]));
+};
+
+const violationSignature = (violation, exceptionFingerprints) => {
+  return [
+    exceptionFingerprints.get(violation.exceptionId) || violation.exceptionId,
+    violation.type,
+    violation.filePath,
+    violation.line || 1
+  ].join("\n");
+};
+
+const compareViolations = (baseReport, headReport) => {
+  const baseFingerprints = exceptionFingerprintById(baseReport.exceptions);
+  const headFingerprints = exceptionFingerprintById(headReport.exceptions);
+  const base = new Map(baseReport.violations.map((violation) => [
+    violationSignature(violation, baseFingerprints),
+    violation
+  ]));
+  const head = new Map(headReport.violations.map((violation) => [
+    violationSignature(violation, headFingerprints),
+    violation
+  ]));
+  const newViolations = [];
+  const resolvedViolations = [];
+
+  for (const [signature, violation] of head.entries()) {
+    if (!base.has(signature)) newViolations.push(violation);
+  }
+  for (const [signature, violation] of base.entries()) {
+    if (!head.has(signature)) resolvedViolations.push(violation);
+  }
+
+  return { newViolations, resolvedViolations };
+};
+
+const changedExceptionViolationIds = (diff) => {
+  return new Set([
+    ...diff.added.map((record) => record.id),
+    ...diff.modified.map((entry) => entry.after.id)
+  ]);
+};
+
+const prViolations = (diff, headViolations, violationDiff) => {
+  const changedIds = changedExceptionViolationIds(diff);
+  const changed = headViolations.filter((violation) => changedIds.has(violation.exceptionId));
+  const byId = new Map([...violationDiff.newViolations, ...changed].map((violation) => [violation.id, violation]));
+  return [...byId.values()];
+};
+
 const diffRepository = (options = {}) => {
   const repoRoot = path.resolve(options.repo || ".");
   const baseRef = options.baseRef || options.base_ref;
@@ -110,11 +161,15 @@ const diffRepository = (options = {}) => {
       failOn: options.failOn
     });
     const diff = compareExceptions(baseScan.report.exceptions, headScan.report.exceptions);
+    const violationDiff = compareViolations(baseScan.report, headScan.report);
+    const violations = prViolations(diff, headScan.report.violations, violationDiff);
+    diff.new_violations = violationDiff.newViolations;
+    diff.resolved_violations = violationDiff.resolvedViolations;
     const { config } = loadConfig(repoRoot, options.config);
     const report = buildReport({
       repository: config.repository || path.basename(repoRoot),
       exceptions: headScan.report.exceptions,
-      violations: headScan.report.violations,
+      violations,
       diff,
       config,
       failOnOverride: parseFailOn(options.failOn)
@@ -129,5 +184,6 @@ const diffRepository = (options = {}) => {
 module.exports = {
   DiffError,
   compareExceptions,
+  compareViolations,
   diffRepository
 };

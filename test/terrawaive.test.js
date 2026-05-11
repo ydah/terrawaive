@@ -6,7 +6,7 @@ const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
 const { parseYaml } = require("../src/config");
-const { compareExceptions } = require("../src/diff");
+const { compareExceptions, compareViolations } = require("../src/diff");
 const { writeReports } = require("../src/report");
 const { scanRepository } = require("../src/scan");
 const { createRequestHandler, renderDashboard } = require("../src/server");
@@ -211,6 +211,31 @@ test("compareExceptions reports added, removed, and modified records by fingerpr
   assert.equal(diff.added.length, 1);
   assert.equal(diff.removed.length, 1);
   assert.equal(diff.modified.length, 1);
+});
+
+test("compareViolations reports new and resolved violations by exception fingerprint", () => {
+  const exception = { id: "one", fingerprint: "fp-one" };
+  const baseViolation = {
+    id: "old",
+    exceptionId: "one",
+    type: "missing_owner",
+    filePath: "main.tf",
+    line: 1
+  };
+  const headViolation = {
+    id: "new",
+    exceptionId: "one-renamed",
+    type: "missing_ticket",
+    filePath: "main.tf",
+    line: 1
+  };
+  const diff = compareViolations(
+    { exceptions: [exception], violations: [baseViolation] },
+    { exceptions: [{ ...exception, id: "one-renamed" }], violations: [headViolation] }
+  );
+
+  assert.equal(diff.newViolations.length, 1);
+  assert.equal(diff.resolvedViolations.length, 1);
 });
 
 test("writeReports expands multi-format file paths by extension", () => {
