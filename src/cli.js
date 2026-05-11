@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { diffRepository } = require("./diff");
+const { postPrComment } = require("./github");
 const { isBlocking } = require("./policy");
 const { renderMarkdown, writeReports } = require("./report");
 const { parseFailOn, scanRepository } = require("./scan");
@@ -15,6 +16,7 @@ Usage:
   terrawaive inventory --repo . --format csv
   terrawaive validate-metadata --repo .
   terrawaive render-pr-comment --report out/report.json
+  terrawaive comment-pr --report out/report.json --pr 123
 
 Options:
   --repo <path>          Repository root (default: .)
@@ -23,6 +25,9 @@ Options:
   --out <path>           Output file or directory
   --today <YYYY-MM-DD>   Fixed policy date for tests
   --fail-on <list>       Override blocking violation types
+  --scanner-result <p>   Scanner JSON/SARIF result file (repeatable)
+  --strict-stale         Treat unmatched exceptions as stale violations
+  --redact               Redact sensitive fields in reports/comments
 `;
 
 const parseArgs = (argv) => {
@@ -110,6 +115,9 @@ const main = async (argv) => {
     exitCode = runDiff(options);
   } else if (command === "render-pr-comment") {
     exitCode = runRenderPrComment(options);
+  } else if (command === "comment-pr") {
+    postPrComment(options);
+    exitCode = 0;
   } else {
     const error = new Error(`unknown command: ${command}`);
     error.exitCode = 2;

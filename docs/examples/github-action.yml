@@ -1,0 +1,49 @@
+name: Policy Exception Audit
+
+on:
+  pull_request:
+    paths:
+      - "**/*.tf"
+      - ".trivyignore*"
+      - ".terrawaive.yaml"
+      - ".terrawaive/rules.yaml"
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Install TerraWaive
+        run: npm install --global terrawaive
+
+      - name: Scan waiver metadata
+        run: |
+          terrawaive diff \
+            --base-ref origin/${{ github.base_ref }} \
+            --head-ref HEAD \
+            --config .terrawaive.yaml \
+            --format json,markdown,sarif \
+            --out out/report.json
+
+      - name: Comment on PR
+        if: always()
+        run: terrawaive comment-pr --report out/report.json --pr ${{ github.event.pull_request.number }} --redact
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Upload SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: out/report.sarif

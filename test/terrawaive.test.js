@@ -180,6 +180,24 @@ test("CLI emits JSON and returns blocking exit code", () => {
   assert.ok(report.summary.violations_blocking > 0);
 });
 
+test("CLI comment-pr can render a dry-run PR comment", () => {
+  const root = fixtureRepo();
+  const reportPath = path.join(root, "report.json");
+  const { report } = scanRepository({ repo: root, today: "2026-05-11" });
+  fs.writeFileSync(reportPath, JSON.stringify(report));
+
+  const result = childProcess.spawnSync(process.execPath, [
+    path.join(__dirname, "..", "bin", "terrawaive.js"),
+    "comment-pr",
+    "--report",
+    reportPath,
+    "--dry-run"
+  ], { encoding: "utf8" });
+
+  assert.equal(result.status, 0);
+  assert.match(result.stdout, /Policy Exception Audit/u);
+});
+
 test("compareExceptions reports added, removed, and modified records by fingerprint", () => {
   const root = fixtureRepo();
   const { report } = scanRepository({ repo: root, today: "2026-05-11" });

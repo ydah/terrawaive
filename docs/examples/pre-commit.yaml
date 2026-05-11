@@ -1,0 +1,8 @@
+repos:
+  - repo: local
+    hooks:
+      - id: terrawaive
+        name: Terraform waiver audit
+        entry: terrawaive validate-metadata --repo . --config .terrawaive.yaml
+        language: system
+        files: "\\.tf$|\\.trivyignore"
