@@ -1,0 +1,135 @@
+const assert = require("node:assert/strict");
+const childProcess = require("node:child_process");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const test = require("node:test");
+const { parseYaml } = require("../src/config");
+const { compareExceptions } = require("../src/diff");
+const { writeReports } = require("../src/report");
+const { scanRepository } = require("../src/scan");
+
+const write = (root, relative, content) => {
+  const target = path.join(root, relative);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, content);
+};
+
+const fixtureRepo = () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "terrawaive-test-"));
+  write(root, ".terrawaive.yaml", `
+version: 1
+repository: acme/infra
+policy:
+  ticket:
+    patterns:
+      - "SEC-[0-9]+"
+  max_ttl_days:
+    unknown: 90
+rule_metadata_files:
+  - .terrawaive/rules.yaml
+`);
+  write(root, ".terrawaive/rules.yaml", `
+checkov:
+  CKV_AWS_18:
+    severity: medium
+    title: S3 access logging
+trivy:
+  AVD-AWS-0098:
+    severity: high
+`);
+  write(root, "main.tf", `
+# waiver:id=WAIVER-123 scanner=checkov rule=CKV_AWS_18 owner=team-platform ticket=SEC-1234 expires=2026-06-10 reason="centralized logging covers this bucket"
+#checkov:skip=CKV_AWS_18:centralized logging covers this bucket
+resource "aws_s3_bucket" "logs" {
+  bucket = "logs"
+}
+
+resource "aws_security_group_rule" "open" {
+  type = "ingress"
+  cidr_blocks = ["0.0.0.0/0"] #tfsec:ignore:aws-vpc-no-public-ingress-sgr:exp:2026-01-01
+}
+
+# tflint-ignore-file: terraform_unused_declarations
+`);
+  write(root, ".trivyignore", `
+# Accept risk until 2026-12-31
+AVD-AWS-0098 exp:2026-12-31
+`);
+  write(root, ".trivyignore.yaml", `
+misconfigurations:
+  - id: AVD-AWS-0098
+    paths:
+      - modules/s3/main.tf
+    expired_at: 2026-12-31
+    statement: "Central encryption policy applies"
+`);
+  return root;
+};
+
+test("parseYaml supports nested lists and object list items", () => {
+  const value = parseYaml(`
+scan:
+  include:
+    - "**/*.tf"
+ownership:
+  rules:
+    - path: "envs/prod/**"
+      owner: team-sre
+`);
+  assert.deepEqual(value.scan.include, ["**/*.tf"]);
+  assert.deepEqual(value.ownership.rules, [{ path: "envs/prod/**", owner: "team-sre" }]);
+});
+
+test("scanRepository extracts scanner waivers and evaluates policy", () => {
+  const root = fixtureRepo();
+  const { report } = scanRepository({ repo: root, today: "2026-05-11" });
+
+  assert.equal(report.repository, "acme/infra");
+  assert.equal(report.summary.exceptions_total, 5);
+  assert.ok(report.exceptions.some((record) => record.id === "WAIVER-123" && record.terraformAddress === "aws_s3_bucket.logs"));
+  assert.ok(report.exceptions.some((record) => record.scanner === "tfsec" && record.expiresAt === "2026-01-01"));
+  assert.ok(report.violations.some((violation) => violation.type === "expired"));
+  assert.ok(report.violations.some((violation) => violation.type === "scope_too_broad"));
+});
+
+test("CLI emits JSON and returns blocking exit code", () => {
+  const root = fixtureRepo();
+  const result = childProcess.spawnSync(process.execPath, [
+    path.join(__dirname, "..", "bin", "terrawaive.js"),
+    "scan",
+    "--repo",
+    root,
+    "--format",
+    "json",
+    "--today",
+    "2026-05-11"
+  ], { encoding: "utf8" });
+
+  assert.equal(result.status, 1);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.summary.exceptions_total, 5);
+  assert.ok(report.summary.violations_blocking > 0);
+});
+
+test("compareExceptions reports added, removed, and modified records by fingerprint", () => {
+  const root = fixtureRepo();
+  const { report } = scanRepository({ repo: root, today: "2026-05-11" });
+  const before = report.exceptions.slice(0, 2);
+  const modified = { ...before[0], owner: "team-security", reason: "updated acceptance reason" };
+  const added = { ...before[1], fingerprint: "new-fingerprint", id: "new-id" };
+  const diff = compareExceptions(before, [modified, added]);
+
+  assert.equal(diff.added.length, 1);
+  assert.equal(diff.removed.length, 1);
+  assert.equal(diff.modified.length, 1);
+});
+
+test("writeReports expands multi-format file paths by extension", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "terrawaive-output-"));
+  const { report, config } = scanRepository({ repo: fixtureRepo(), today: "2026-05-11" });
+  const written = writeReports(report, ["json", "markdown", "csv"], path.join(root, "waivers.json"), config);
+
+  assert.deepEqual(written.map((file) => path.basename(file)).sort(), ["waivers.csv", "waivers.json", "waivers.md"]);
+  assert.ok(fs.existsSync(path.join(root, "waivers.md")));
+});

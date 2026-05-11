@@ -1,0 +1,17 @@
+{
+  "name": "terrawaive",
+  "version": "0.1.0",
+  "description": "Govern Terraform scanner waivers and ignore annotations.",
+  "bin": {
+    "terrawaive": "bin/terrawaive.js",
+    "tf-waive": "bin/terrawaive.js"
+  },
+  "scripts": {
+    "test": "node --test",
+    "scan": "node bin/terrawaive.js scan"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  }
+}

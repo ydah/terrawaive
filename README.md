@@ -1,0 +1,25 @@
+# TerraWaive
+
+TerraWaive audits Terraform scanner waiver and ignore annotations across Checkov, tfsec, Trivy, TFLint, and custom `waiver:` metadata comments.
+
+## Usage
+
+```bash
+node bin/terrawaive.js scan --repo . --format json,markdown,sarif,csv --out out/report.json
+node bin/terrawaive.js inventory --repo . --format csv > waivers.csv
+node bin/terrawaive.js validate-metadata --repo .
+node bin/terrawaive.js diff --base-ref origin/main --head-ref HEAD --format markdown,json --out out
+node bin/terrawaive.js render-pr-comment --report out/report.json
+```
+
+After package installation, the same CLI is exposed as `terrawaive` and `tf-waive`.
+
+## Implemented MVP
+
+- File discovery for Terraform files, `.trivyignore`, `.trivyignore.yaml`, `.trivyignore.yml`, and `.tflint.hcl`.
+- Parsers for Checkov inline skip, tfsec inline ignore, Trivy ignore files, Trivy inline ignore, TFLint annotations, and custom `waiver:` metadata.
+- Line-based Terraform block mapping for resource/module/data/variable/output scope inference.
+- Metadata enrichment from inline metadata, ownership rules, CODEOWNERS, and rule metadata files.
+- Policy checks for required fields, expired exceptions, TTL, broad scope, duplicates, owner allow-list, and ticket format.
+- JSON, Markdown, CSV, and SARIF reports.
+- Git ref diff mode using stable fingerprints for added/removed/modified exceptions.
