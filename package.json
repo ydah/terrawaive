@@ -8,9 +8,8 @@
   },
   "scripts": {
     "build": "go build -o bin/terrawaive ./cmd/terrawaive",
-    "test": "go test ./... && node --test",
+    "test": "go test ./...",
     "test:go": "go test ./...",
-    "test:node": "node --test",
     "scan": "go run ./cmd/terrawaive scan"
   },
   "license": "MIT",

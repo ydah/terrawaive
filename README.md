@@ -17,7 +17,7 @@ bin/terrawaive comment-pr --report out/report.json --pr 123
 bin/terrawaive serve --report out/report.json --port 3000
 ```
 
-The npm entrypoints `terrawaive` and `tf-waive` are thin wrappers that run the Go CLI. They use `bin/terrawaive` when built and fall back to `go run ./cmd/terrawaive`.
+The npm entrypoints `terrawaive` and `tf-waive` are thin wrappers only. The implementation is Go. They use `bin/terrawaive` when built and fall back to `go run ./cmd/terrawaive`.
 
 ## Implemented MVP
 
