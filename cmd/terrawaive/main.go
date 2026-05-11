@@ -30,10 +30,12 @@ func usage() {
 
 Usage:
   terrawaive scan --repo . --format json,markdown --out out
+  terrawaive diff --base-ref origin/main --head-ref HEAD --format markdown,json
   terrawaive inventory --repo . --format csv
   terrawaive validate-metadata --repo .
   terrawaive render-pr-comment --report out/report.json
   terrawaive comment-pr --report out/report.json --pr 123
+  terrawaive serve --report out/report.json --port 3000
 
 `)
 }
@@ -128,6 +130,40 @@ func runValidate(args []string) int {
 	return terrawaive.ExitCodeFor(report, config, terrawaive.ParseFailOn(flags.Lookup("fail-on").Value.String()))
 }
 
+func runDiff(args []string) int {
+	var scannerResults stringList
+	flags := flag.NewFlagSet("diff", flag.ExitOnError)
+	addCommonFlags(flags, &scannerResults)
+	baseRef := flags.String("base-ref", "", "base git ref")
+	headRef := flags.String("head-ref", "HEAD", "head git ref")
+	_ = flags.Parse(args)
+	if *baseRef == "" {
+		fmt.Fprintln(os.Stderr, "--base-ref is required")
+		return 2
+	}
+	options := terrawaive.DiffOptions{
+		Repo:           flags.Lookup("repo").Value.String(),
+		Config:         flags.Lookup("config").Value.String(),
+		BaseRef:        *baseRef,
+		HeadRef:        *headRef,
+		Today:          flags.Lookup("today").Value.String(),
+		FailOn:         terrawaive.ParseFailOn(flags.Lookup("fail-on").Value.String()),
+		ScannerResults: scannerResults,
+		StrictStale:    boolFlag(flags, "strict-stale"),
+	}
+	report, config, err := terrawaive.DiffRepository(options)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
+	formats := formatsFrom(flags.Lookup("format").Value.String(), []string{"markdown"})
+	if _, err := terrawaive.WriteReports(report, formats, flags.Lookup("out").Value.String(), config); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 4
+	}
+	return terrawaive.ExitCodeFor(report, config, options.FailOn)
+}
+
 func runRenderPRComment(args []string) int {
 	flags := flag.NewFlagSet("render-pr-comment", flag.ExitOnError)
 	reportPath := flags.String("report", "", "report JSON")
@@ -200,6 +236,40 @@ func runCommentPR(args []string) int {
 	return 0
 }
 
+func runServe(args []string) int {
+	flags := flag.NewFlagSet("serve", flag.ExitOnError)
+	reportPath := flags.String("report", "", "report JSON")
+	repo := flags.String("repo", ".", "repository root")
+	configPath := flags.String("config", "", "config path")
+	port := flags.String("port", "3000", "listen port")
+	host := flags.String("host", "127.0.0.1", "listen host")
+	_ = flags.Parse(args)
+	var report terrawaive.Report
+	if *reportPath != "" {
+		source, err := os.ReadFile(*reportPath)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 2
+		}
+		if err := json.Unmarshal(source, &report); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 2
+		}
+	} else {
+		scanned, _, err := terrawaive.ScanRepository(terrawaive.ScanOptions{Repo: *repo, Config: *configPath})
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 2
+		}
+		report = scanned
+	}
+	if err := terrawaive.StartServer(report, *host, *port); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 4
+	}
+	return 0
+}
+
 func main() {
 	if len(os.Args) < 2 || os.Args[1] == "help" || os.Args[1] == "--help" {
 		usage()
@@ -212,6 +282,8 @@ func main() {
 		fmt.Println(version)
 	case "scan":
 		code = runScan(os.Args[2:], nil)
+	case "diff":
+		code = runDiff(os.Args[2:])
 	case "inventory":
 		code = runScan(os.Args[2:], []string{"csv"})
 	case "validate-metadata":
@@ -220,6 +292,8 @@ func main() {
 		code = runRenderPRComment(os.Args[2:])
 	case "comment-pr":
 		code = runCommentPR(os.Args[2:])
+	case "serve":
+		code = runServe(os.Args[2:])
 	default:
 		fmt.Fprintln(os.Stderr, "unknown command:", command)
 		code = 2
