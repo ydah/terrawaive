@@ -22,16 +22,3 @@ Install from source with:
 ```bash
 go install github.com/ydah/terrawaive/cmd/terrawaive@latest
 ```
-
-## Implemented MVP
-
-- File discovery for Terraform files, `.trivyignore`, `.trivyignore.yaml`, `.trivyignore.yml`, and `.tflint.hcl`.
-- Parsers for Checkov inline skip, tfsec inline ignore, Trivy ignore files, Trivy inline ignore, TFLint annotations, and custom `waiver:` metadata.
-- Terraform block mapping for resource/module/data/variable/output scope inference using HashiCorp HCL with a line-based fallback for malformed files.
-- Metadata enrichment from inline metadata, ownership rules, CODEOWNERS, and rule metadata files.
-- Policy checks for required fields, expired exceptions, TTL, broad scope, duplicates, owner allow-list, and ticket format.
-- JSON, Markdown, CSV, and SARIF reports.
-- Git ref diff mode using stable fingerprints for added/removed/modified exceptions.
-- Optional scanner result matching with `--scanner-result` and `--strict-stale`.
-- GitHub PR comments through `comment-pr` and reusable CI/pre-commit samples in `docs/examples/`.
-- Optional local dashboard/API through `serve`.
