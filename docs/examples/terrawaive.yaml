@@ -62,6 +62,8 @@ policy:
   stale_detection:
     enabled: true
     strict: false
+  parse_errors:
+    blocking: false
   scanners:
     enabled:
       - checkov

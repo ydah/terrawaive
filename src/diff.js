@@ -158,7 +158,9 @@ const diffRepository = (options = {}) => {
       repo: headRoot,
       config: hasExternalConfig ? ".terrawaive.yaml" : undefined,
       today: options.today,
-      failOn: options.failOn
+      failOn: options.failOn,
+      scannerResult: options.scannerResult || options.scannerResults,
+      strictStale: options.strictStale
     });
     const diff = compareExceptions(baseScan.report.exceptions, headScan.report.exceptions);
     const violationDiff = compareViolations(baseScan.report, headScan.report);
@@ -174,6 +176,13 @@ const diffRepository = (options = {}) => {
       config,
       failOnOverride: parseFailOn(options.failOn)
     });
+    report.finding_matches = headScan.report.finding_matches || [];
+    report.unmatched_findings = headScan.report.unmatched_findings || [];
+    report.scanner_results = headScan.report.scanner_results;
+    report.diagnostics = [
+      ...(baseScan.report.diagnostics || []),
+      ...(headScan.report.diagnostics || [])
+    ];
     return { report, config };
   } finally {
     fs.rmSync(baseRoot, { recursive: true, force: true });

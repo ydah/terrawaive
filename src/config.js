@@ -8,7 +8,8 @@ const DEFAULT_CONFIG = {
   scan: {
     include: ["**/*.tf", "**/*.tf.json", ".trivyignore", ".trivyignore.yaml", ".trivyignore.yml", ".tflint.hcl"],
     exclude: [".terraform/**", ".git/**", "vendor/**", "node_modules/**", "**/.terragrunt-cache/**"],
-    generated_file_markers: []
+    generated_file_markers: [],
+    generated_file_action: "skip"
   },
   metadata: {
     parse_nearby_comments: true,
@@ -54,6 +55,9 @@ const DEFAULT_CONFIG = {
       enabled: true,
       require_scanner_results_for_high_confidence: true,
       strict: false
+    },
+    parse_errors: {
+      blocking: false
     },
     owners: {
       allowed: [],

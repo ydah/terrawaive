@@ -7,6 +7,7 @@ TerraWaive audits Terraform scanner waiver and ignore annotations across Checkov
 ```bash
 node bin/terrawaive.js scan --repo . --format json,markdown,sarif,csv --out out/report.json
 node bin/terrawaive.js scan --repo . --scanner-result checkov.sarif --strict-stale
+node bin/terrawaive.js scan --repo . --fail-on parse_failed
 node bin/terrawaive.js inventory --repo . --format csv > waivers.csv
 node bin/terrawaive.js validate-metadata --repo .
 node bin/terrawaive.js diff --base-ref origin/main --head-ref HEAD --format markdown,json --out out

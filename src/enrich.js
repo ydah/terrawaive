@@ -66,6 +66,10 @@ const ticketFromReason = (reason, patterns) => {
     const match = reason.match(new RegExp(pattern, "u"));
     if (match) return match[0];
   }
+  const jiraUrl = reason.match(/https?:\/\/[^\s/]+\/browse\/([A-Z][A-Z0-9]+-\d+)/u);
+  if (jiraUrl) return jiraUrl[1];
+  const githubIssue = reason.match(/https?:\/\/github\.com\/([^/\s]+\/[^/\s]+)\/issues\/(\d+)/u);
+  if (githubIssue) return `${githubIssue[1]}#${githubIssue[2]}`;
   const generic = reason.match(/\b[A-Z][A-Z0-9]+-\d+\b/u);
   return generic ? generic[0] : "";
 };

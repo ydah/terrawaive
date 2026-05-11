@@ -1,6 +1,6 @@
 const path = require("node:path");
 const { loadConfig } = require("./config");
-const { discoverFiles } = require("./discover");
+const { discoverRepository } = require("./discover");
 const { enrichRecords } = require("./enrich");
 const { applyFindingMatches, parseScannerResults } = require("./findings");
 const { parseFile } = require("./parsers");
@@ -19,9 +19,10 @@ const scanRepository = (options = {}) => {
   if (options.failOn) {
     config.policy.fail_on = parseFailOn(options.failOn);
   }
-  const files = discoverFiles(repoRoot, config);
+  const discovery = discoverRepository(repoRoot, config);
+  const files = discovery.files;
   const parsed = [];
-  const diagnostics = [];
+  const diagnostics = [...discovery.diagnostics];
 
   for (const file of files) {
     try {

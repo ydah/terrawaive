@@ -67,11 +67,13 @@ const hasGeneratedMarker = (absolutePath, markers) => {
   }
 };
 
-const discoverFiles = (repoRoot, config) => {
+const discoverRepository = (repoRoot, config) => {
   const files = [];
+  const diagnostics = [];
   const include = config.scan?.include || [];
   const exclude = config.scan?.exclude || [];
   const markers = config.scan?.generated_file_markers || [];
+  const generatedAction = config.scan?.generated_file_action || "skip";
 
   const walk = (directory) => {
     for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
@@ -87,16 +89,31 @@ const discoverFiles = (repoRoot, config) => {
       if (!entry.isFile()) continue;
       if (!isCandidatePath(relative) && !matchesAny(relative, include)) continue;
       if (matchesAny(relative, exclude)) continue;
-      if (hasGeneratedMarker(absolutePath, markers)) continue;
+      if (hasGeneratedMarker(absolutePath, markers)) {
+        diagnostics.push({
+          type: "generated_file",
+          filePath: relative,
+          message: `generated file marker found; action=${generatedAction}`
+        });
+        if (generatedAction !== "warning") continue;
+      }
       files.push({ absolutePath, relativePath: relative });
     }
   };
 
   walk(repoRoot);
-  return files.sort((left, right) => left.relativePath.localeCompare(right.relativePath));
+  return {
+    files: files.sort((left, right) => left.relativePath.localeCompare(right.relativePath)),
+    diagnostics
+  };
+};
+
+const discoverFiles = (repoRoot, config) => {
+  return discoverRepository(repoRoot, config).files;
 };
 
 module.exports = {
+  discoverRepository,
   discoverFiles,
   globToRegExp,
   isCandidatePath,

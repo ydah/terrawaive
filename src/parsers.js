@@ -213,6 +213,18 @@ const parseInlineFile = (file, source, config) => {
       });
     }
 
+    for (const match of comment.matchAll(/\b(?:opa|conftest):ignore[:=]([A-Za-z0-9_.\-/]+)(?::([^#\n|]*))?/giu)) {
+      const after = comment.slice(match.index + match[0].length);
+      const trailing = after.includes("|") ? after.slice(after.indexOf("|")) : "";
+      const { reason, metadata } = splitReasonAndMetadata(`${match[2] || ""}${trailing}`);
+      addInlineRecord(lineNumber, rawText, {
+        scanner: "opa",
+        ruleId: match[1],
+        reason,
+        metadata
+      });
+    }
+
     const tflint = comment.match(/\btflint-ignore(?<file>-file)?:\s*(?<rules>[A-Za-z0-9_.,\-\s]+)(?<rest>.*)$/iu);
     if (tflint?.groups?.rules) {
       const { metadata } = splitReasonAndMetadata(tflint.groups.rest || "");

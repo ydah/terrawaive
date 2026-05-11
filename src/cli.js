@@ -62,6 +62,9 @@ const formatsFrom = (value, fallback = ["json"]) => {
 
 const exitCodeFor = (report, config, failOn) => {
   const override = parseFailOn(failOn);
+  const parseFailed = (report.diagnostics || []).some((diagnostic) => diagnostic.type === "parse_failed");
+  const parseErrorsBlocking = Boolean(config.policy?.parse_errors?.blocking) || override?.includes("parse_failed");
+  if (parseFailed && parseErrorsBlocking) return 3;
   return report.violations.some((violation) => isBlocking(violation, config, override)) ? 1 : 0;
 };
 
@@ -133,6 +136,7 @@ const main = async (argv) => {
 };
 
 module.exports = {
+  exitCodeFor,
   main,
   parseArgs
 };
