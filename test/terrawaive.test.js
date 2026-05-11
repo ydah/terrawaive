@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const childProcess = require("node:child_process");
 const fs = require("node:fs");
+const { EventEmitter } = require("node:events");
 const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
@@ -8,6 +9,7 @@ const { parseYaml } = require("../src/config");
 const { compareExceptions } = require("../src/diff");
 const { writeReports } = require("../src/report");
 const { scanRepository } = require("../src/scan");
+const { createRequestHandler, renderDashboard } = require("../src/server");
 
 const write = (root, relative, content) => {
   const target = path.join(root, relative);
@@ -251,4 +253,32 @@ test("writeReports redacts sensitive fields and secret-looking values", () => {
   assert.match(json, /\[redacted\]/u);
   assert.doesNotMatch(json, /team-platform|plain-secret/u);
   assert.doesNotMatch(csv, /SEC-1|plain-secret/u);
+});
+
+test("dashboard renders report summary and serves API endpoints", async () => {
+  const { report } = scanRepository({ repo: fixtureRepo(), today: "2026-05-11" });
+  const markup = renderDashboard(report);
+  assert.match(markup, /TerraWaive/u);
+  assert.match(markup, /Blocking/u);
+
+  const state = { report, scans: [report] };
+  const handler = createRequestHandler(state);
+  const request = new EventEmitter();
+  request.method = "GET";
+  request.url = "/api/v1/repositories/acme%2Finfra/exceptions";
+  const response = {
+    status: 0,
+    body: "",
+    writeHead(status) {
+      this.status = status;
+    },
+    end(body) {
+      this.body = body;
+    }
+  };
+
+  await handler(request, response);
+  const exceptions = JSON.parse(response.body);
+  assert.equal(response.status, 200);
+  assert.equal(exceptions.length, report.exceptions.length);
 });

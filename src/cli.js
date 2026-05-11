@@ -5,6 +5,7 @@ const { postPrComment } = require("./github");
 const { isBlocking } = require("./policy");
 const { renderMarkdown, writeReports } = require("./report");
 const { parseFailOn, scanRepository } = require("./scan");
+const { startServer } = require("./server");
 
 const VERSION = "0.1.0";
 
@@ -17,6 +18,7 @@ Usage:
   terrawaive validate-metadata --repo .
   terrawaive render-pr-comment --report out/report.json
   terrawaive comment-pr --report out/report.json --pr 123
+  terrawaive serve --report out/report.json --port 3000
 
 Options:
   --repo <path>          Repository root (default: .)
@@ -118,6 +120,9 @@ const main = async (argv) => {
   } else if (command === "comment-pr") {
     postPrComment(options);
     exitCode = 0;
+  } else if (command === "serve") {
+    startServer(options);
+    return;
   } else {
     const error = new Error(`unknown command: ${command}`);
     error.exitCode = 2;

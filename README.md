@@ -11,6 +11,7 @@ node bin/terrawaive.js validate-metadata --repo .
 node bin/terrawaive.js diff --base-ref origin/main --head-ref HEAD --format markdown,json --out out
 node bin/terrawaive.js render-pr-comment --report out/report.json
 node bin/terrawaive.js comment-pr --report out/report.json --pr 123 --redact
+node bin/terrawaive.js serve --report out/report.json --port 3000
 ```
 
 After package installation, the same CLI is exposed as `terrawaive` and `tf-waive`.
@@ -26,3 +27,4 @@ After package installation, the same CLI is exposed as `terrawaive` and `tf-waiv
 - Git ref diff mode using stable fingerprints for added/removed/modified exceptions.
 - Optional scanner result matching with `--scanner-result` and `--strict-stale`.
 - GitHub PR comments through `comment-pr` and reusable CI/pre-commit samples in `docs/examples/`.
+- Optional local dashboard/API through `serve`.
